@@ -62,6 +62,7 @@ use crate::window::profile_pager::{PagerOutcome, ProfilePager, neighbour_backdro
 use crate::window::retiring_page::{RETIRING_SUFFIX, retiring_slot, retiring_swap, shows_retiring};
 
 mod menu_focus;
+mod side_panel_focus;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Destination {
@@ -148,6 +149,7 @@ pub struct BrowserWindowView {
     pub(crate) split_empty: crate::content::split_empty::SplitEmptyPanes,
     pub(crate) natives: NativeViews,
     pub(crate) popup_natives: NativeViews,
+    side_panel_keys: side_panel_focus::SidePanelKeys,
     pub(crate) backdrop: BackdropDriver,
     pub(crate) ui: ChromeUi,
     pub(crate) dock: Motion,
@@ -553,6 +555,7 @@ impl BrowserWindowView {
             split_empty: Default::default(),
             natives: NativeViews::default(),
             popup_natives: NativeViews::default(),
+            side_panel_keys: Default::default(),
             backdrop: BackdropDriver::default(),
             ui: ChromeUi {
                 profile_alpha: 1.0,
@@ -5770,7 +5773,7 @@ impl BrowserWindowView {
                 })
         };
         let side_panel_body = {
-            let slot = TabId::new("extension-side-panel");
+            let slot = TabId::new(side_panel_focus::SLOT);
             let handle = side_panel
                 .as_ref()
                 .filter(|_| panel_motion.current && !panel_motion.moving)
@@ -5790,6 +5793,7 @@ impl BrowserWindowView {
                     div().size_full().child(view).into_any_element()
                 })
         };
+        self.hand_keys_to_side_panel(&panel_motion, window, cx);
         let active = state.active_tab(self.window_id.as_str()).cloned();
         let host = Arc::clone(&self.host);
         let native_menu = if self.host.native_menus()
