@@ -509,10 +509,14 @@ fn a_seek_drag_past_the_hover_players_edge_commits_before_dismissal(cx: &mut Tes
     let tab = pinned_playing(&browser, cx, "https://video.example.com/watch", true);
     rest(&browser, cx);
     let player = open_hover_player(&browser, cx, &tab);
+    enter_card(&browser, cx);
     let track = browser.bounds(cx, "media-seek").expect("the seek bar");
     assert!(player.contains(&track.center()));
     let outside = point(player.right() + px(80.), track.center().y);
     move_to(&browser, cx, track.center());
+    for _ in 0..4 {
+        tick(&browser, cx, 16);
+    }
     let mut visual = VisualTestContext::from_window(browser.handle.into(), cx);
     visual.simulate_mouse_down(track.center(), gpui::MouseButton::Left, Modifiers::none());
     visual.run_until_parked();
