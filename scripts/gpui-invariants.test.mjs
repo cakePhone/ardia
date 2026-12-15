@@ -78,9 +78,10 @@ test("macOS frames leave the display cycle to AppKit and use guarded subtree lay
 const settingsTargets = () => {
   const rows = read(`${ui}/settings/rows.rs`);
   const detail = read(`${ui}/settings/destination.rs`);
+  const aliases = read(`${ui}/settings/rows/section_aliases.rs`);
   return new Set([
     ...matches(block(rows, /(?:const fn meta|pub const fn title)[\s\S]*?match self \{([\s\S]*?)\n        \}/, "GPUI pane titles"), /=>\s*\(?\s*"([^"]+)"/g),
-    ...matches(block(rows, /const SECTION_ALIASES[^=]+=[^\[]*\[([\s\S]*?)\];/, "GPUI pane aliases"), /\("([^"]+)", Pane::/g),
+    ...matches(block(aliases, /const SECTION_ALIASES[^=]+=[^\[]*\[([\s\S]*?)\];/, "GPUI pane aliases"), /\("([^"]+)", Pane::/g),
     ...matches(block(detail, /pub fn from_section[\s\S]*?match lower\.as_str\(\) \{([\s\S]*?)\n            _ =>/, "GPUI Settings destinations"), /"([a-z]+)"(?=[ |])/g),
   ].map((name) => name.toLowerCase()));
 };
