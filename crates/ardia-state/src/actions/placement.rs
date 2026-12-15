@@ -85,56 +85,53 @@ impl Tx<'_> {
                 let placed_around_group = if !mixed_groups
                     && has_outside
                     && let Some(gid) = inside_group
-                    && let Some(group) = self.s.groups.get(gid)
                 {
-                    let members: HashSet<&TabId> = group.tab_ids.iter().collect();
+                    let chain: Vec<HashSet<&TabId>> = std::iter::once(gid.clone())
+                        .chain(groups::ancestors(&self.s.groups, gid.as_str()))
+                        .filter_map(|id| self.s.groups.get(&id))
+                        .map(|group| group.tab_ids.iter().collect())
+                        .collect();
+                    let in_root = |t: &TabId| chain.last().is_some_and(|root| root.contains(t));
                     let spots: Vec<usize> = tab_ids
                         .iter()
                         .enumerate()
-                        .filter_map(|(i, t)| members.contains(t).then_some(i))
+                        .filter_map(|(i, t)| in_root(t).then_some(i))
                         .collect();
-                    let (Some(&low), Some(&high)) = (spots.first(), spots.last()) else {
-                        continue;
-                    };
                     let block_set: HashSet<&TabId> = block.iter().collect();
-                    let touches_left = block_set.contains(&tab_ids[low]);
-                    let touches_right = block_set.contains(&tab_ids[high]);
-                    if touches_left != touches_right {
-                        let inside: Vec<TabId> = block
-                            .iter()
-                            .filter(|t| members.contains(t))
-                            .cloned()
-                            .collect();
-                        let outside: Vec<TabId> = block
-                            .iter()
-                            .filter(|t| !members.contains(t))
-                            .cloned()
-                            .collect();
-                        let mut rest: Vec<TabId> = tab_ids
+                    if let (Some(&low), Some(&high)) = (spots.first(), spots.last())
+                        && spots.iter().any(|&i| !block_set.contains(&tab_ids[i]))
+                    {
+                        let (inside, outside): (Vec<_>, Vec<_>) =
+                            block.iter().cloned().partition(in_root);
+                        let touches_left = block_set.contains(&tab_ids[low]);
+                        let touches_right = block_set.contains(&tab_ids[high]);
+                        let left = if touches_left != touches_right {
+                            touches_left
+                        } else {
+                            outside.first().is_some_and(|t| pos[t] < low)
+                        };
+                        let (mut members, mut rest): (Vec<_>, Vec<_>) = tab_ids
                             .iter()
                             .filter(|t| !block_set.contains(t))
                             .cloned()
-                            .collect();
-                        if touches_left {
-                            let anchor = tab_ids[low..=high]
+                            .partition(in_root);
+                        members.sort_by_key(|t| {
+                            let level = chain
                                 .iter()
-                                .find(|t| !block_set.contains(t))
-                                .and_then(|t| rest.iter().position(|id| id == t))
-                                .unwrap_or(0);
-                            let mut ordered = outside;
-                            ordered.extend(inside);
-                            rest.splice(anchor..anchor, ordered);
+                                .position(|group| group.contains(t))
+                                .unwrap_or(chain.len());
+                            if left { level } else { chain.len() - level }
+                        });
+                        let edge = if left { low } else { high };
+                        let anchor = rest.partition_point(|t| pos[t] < edge);
+                        let (mut segment, tail) = if left {
+                            (outside, members)
                         } else {
-                            let anchor = tab_ids[low..=high]
-                                .iter()
-                                .rev()
-                                .find(|t| !block_set.contains(t))
-                                .and_then(|t| rest.iter().position(|id| id == t))
-                                .map_or(rest.len(), |i| i + 1);
-                            let mut ordered = inside;
-                            ordered.extend(outside);
-                            rest.splice(anchor..anchor, ordered);
-                        }
+                            (members, outside)
+                        };
+                        segment.extend(inside);
+                        segment.extend(tail);
+                        rest.splice(anchor..anchor, segment);
                         tab_ids = rest;
                         for (i, id) in tab_ids.iter().enumerate() {
                             if let Some(slot) = pos.get_mut(id) {

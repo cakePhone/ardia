@@ -617,8 +617,17 @@ proptest! {
             let Some(action) = action(&w.state, op) else { continue };
             let before = w.state.session_json();
             let shown = format!("{action:?}");
+            let restored_into = match &action {
+                Action::RestoreLayout { window, .. } if matches!(op, Op::RestoreCrafted(..)) && !has_split_unpinned_group(&w.state, window) => Some(window.clone()),
+                _ => None,
+            };
             match w.try_act(action) {
-                Ok(_) => check_invariants(&w.state),
+                Ok(_) => {
+                    check_invariants(&w.state);
+                    if let Some(window) = restored_into {
+                        prop_assert!(!has_split_unpinned_group(&w.state, &window), "{} cut a group in two", shown);
+                    }
+                }
                 Err(_) => prop_assert_eq!(&w.state.session_json(), &before, "{} failed but changed the state", shown),
             }
         }

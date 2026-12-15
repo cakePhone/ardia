@@ -1212,3 +1212,55 @@ fn state_refusals_name_the_entry() {
     );
     assert_eq!(shared_pane, "splits[1]: a tab sits in one split at most");
 }
+
+#[test]
+fn a_split_of_a_loose_tab_and_a_tab_from_the_middle_of_a_group_keeps_the_group_whole() {
+    for (first, last, group) in [("x.example", "s.example", 0), ("z.example", "d.example", 1)] {
+        let mut w = World::new();
+        let win = w.open();
+        let mut groups = vec![LayoutGroup::default()];
+        if group == 1 {
+            groups.push(LayoutGroup {
+                parent: Some(0),
+                ..LayoutGroup::default()
+            });
+        }
+        let layout = SavedLayout {
+            tabs: vec![
+                page("a.example"),
+                page("b.example"),
+                grouped(first, 0),
+                grouped("c.example", group),
+                grouped(last, group),
+            ],
+            groups,
+            splits: vec![LayoutSplit {
+                id: None,
+                orientation: Orientation::Horizontal,
+                slots: vec![
+                    LayoutSlot::Pane { size: 0.5, tab: 0 },
+                    LayoutSlot::Pane { size: 0.5, tab: 3 },
+                ],
+            }],
+            ..SavedLayout::default()
+        };
+        let made = restore(&mut w, &win, layout, false)
+            .layout
+            .expect("restored");
+        check_invariants(&w.state);
+        let order = w.order(&win);
+        let position = |i: usize| {
+            order
+                .iter()
+                .position(|id| id == &made.tabs[i])
+                .expect("tab")
+        };
+        assert_eq!(position(0).abs_diff(position(3)), 1);
+        let mut root = [position(2), position(3), position(4)];
+        root.sort_unstable();
+        assert_eq!(root[2] - root[0], 2);
+        if group == 1 {
+            assert_eq!(position(3).abs_diff(position(4)), 1);
+        }
+    }
+}
