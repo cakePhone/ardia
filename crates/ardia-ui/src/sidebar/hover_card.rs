@@ -715,8 +715,9 @@ fn mini_owner(window_key: &str) -> String {
 }
 
 fn mini_held(window_key: &str) -> bool {
+    let owner = mini_owner(window_key);
     with_state(window_key, |s| s.shown.is_some())
-        && crate::media::volume::held_under(&mini_owner(window_key))
+        && (crate::media::volume::held_under(&owner) || crate::media::rail::seek_held_under(&owner))
 }
 
 fn card_hover(key: String, generation: u64) -> impl Fn(&bool, &mut Window, &mut App) {

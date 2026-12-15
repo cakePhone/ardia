@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use ardia_state::TabId;
@@ -14,6 +15,7 @@ use crate::look::Palette;
 use crate::media::compact::{Hold, focusable};
 use crate::media::mini_player::{MediaTokens, now_ms};
 use crate::media::session::{MediaAction, Session, format_time};
+use crate::media::volume::PillAction;
 use crate::primitives::a11y::{Accessible, Role};
 use crate::primitives::tokens::{line_height, type_size};
 use crate::scale::px;
@@ -87,6 +89,27 @@ pub fn forget_seek(key: &str) {
 
 pub fn seek_dragging(key: &str) -> bool {
     seek_state(key).drag.is_some()
+}
+
+pub fn seek_held_under(owner: &str) -> bool {
+    let prefix = format!("{owner}:");
+    SEEKS.with(|s| {
+        s.borrow()
+            .iter()
+            .any(|(key, state)| key.starts_with(&prefix) && state.drag.is_some())
+    })
+}
+
+pub fn end_seeks_under(owner: &str) {
+    let prefix = format!("{owner}:");
+    SEEKS.with(|s| {
+        for (key, state) in s.borrow_mut().iter_mut() {
+            if key.starts_with(&prefix) {
+                state.drag = None;
+                state.dragged_tab = None;
+            }
+        }
+    });
 }
 
 pub fn seek_engaged(key: &str) -> bool {
@@ -195,6 +218,7 @@ pub struct Rail<'a> {
     pub enabled: bool,
     pub pointer: bool,
     pub hold: Option<Hold>,
+    pub release: Option<Rc<PillAction>>,
 }
 
 fn seek_by(host: &Arc<dyn UiHost>, tab: &TabId, duration: f64, key: &gpui::Keystroke) -> bool {
@@ -238,6 +262,7 @@ pub fn rail(r: Rail) -> AnyElement {
         enabled,
         pointer,
         hold,
+        release,
     } = r;
     let host = c.host;
     let palette: &Palette = c.p;
@@ -309,12 +334,19 @@ pub fn rail(r: Rail) -> AnyElement {
                         return;
                     }
                     let move_key = drag_key.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, _| {
+                    let move_release = release.clone();
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                         if phase != gpui::DispatchPhase::Capture {
                             return;
                         }
                         if !event.dragging() {
+                            if !seek_dragging(&move_key) {
+                                return;
+                            }
                             end_seek(&move_key);
+                            if let Some(release) = &move_release {
+                                release(window, cx);
+                            }
                             window.refresh();
                             return;
                         }
@@ -329,7 +361,7 @@ pub fn rail(r: Rail) -> AnyElement {
                     let up_key = drag_key.clone();
                     let host = Arc::clone(&commit_host);
                     let tab = commit_tab.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, _| {
+                    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                         if phase != gpui::DispatchPhase::Capture {
                             return;
                         }
@@ -343,6 +375,9 @@ pub fn rail(r: Rail) -> AnyElement {
                             tab.clone(),
                             MediaAction::SeekTo(f64::from(p) * duration),
                         ));
+                        if let Some(release) = &release {
+                            release(window, cx);
+                        }
                         window.refresh();
                     });
                 },

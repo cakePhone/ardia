@@ -341,6 +341,7 @@ pub fn card(c: &Chrome, card: Card) -> AnyElement {
             enabled,
             pointer: resting_pressable,
             hold: hold(SEEK_SLOT),
+            release: release.clone(),
         })
     } else {
         let artist = session_artist(tab, session);

@@ -283,6 +283,7 @@ pub fn forget_card(key: &str) {
 
 pub fn release_under(owner: &str) {
     crate::media::volume::release_under(owner);
+    crate::media::rail::end_seeks_under(owner);
     crate::media::speed::forget_pickers(owner);
     crate::media::compact::forget_rests(owner);
     let prefix = format!("{owner}:");
